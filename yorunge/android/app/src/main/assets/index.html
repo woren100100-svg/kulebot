@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yörünge Avcısı</title>
+<meta name="claude:search" content="Dönen bir gezegene roket fırlatıp elmas toplanan küçük bir zamanlama oyunu. Oyuncu kendisi oynayabilir ya da otomatik botu açabilir. Koyu uzay görünümlü, tek ekranlık arcade oyunu.">
+<style>
+body{margin:0;background:#0b1020;color:#eef;font:16px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px}
+h1{font-size:20px;margin:0}
+.bar{display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
+canvas{width:min(100%,360px);aspect-ratio:3/4;background:#111936;border-radius:14px;touch-action:manipulation;cursor:pointer}
+button{font:inherit;padding:10px 18px;border:0;border-radius:10px;background:#2b3766;color:#fff;cursor:pointer}
+button[aria-pressed=true]{background:#1f9d6b}
+p{margin:0;opacity:.75;text-align:center}
+</style>
+</head>
+<body>
+<h1>Yörünge Avcısı</h1>
+<div class="bar"><span>💎 <b id="gems">0</b></span><span>Bölüm <b id="lvl">1</b></span><span>Kalan roket <b id="left">0</b></span></div>
+<canvas id="c" width="360" height="480" aria-label="Oyun alanı"></canvas>
+<div class="bar"><button id="bot" aria-pressed="false">Bot: Kapalı</button><button id="reset">Sıfırla</button></div>
+<input id="api" placeholder="API adresi, örn. http://192.168.1.10:8000" style="width:min(100%,340px);padding:8px;border-radius:8px;border:0">
+<p id="durum">Adres boşsa bot telefonda çalışır.</p>
+<p>Ekrana dokun ya da boşluk tuşuna bas. Başka rokete çarpma.</p>
+<script>
+const $=id=>document.getElementById(id), g=$('c').getContext('2d');
+const CX=180, CY=170, R=70, START=420, STEP=1/120, FLIGHT=30, GAP=0.26, HIT=0.17, TAU=Math.PI*2;
+let gems=0, level=1, botOn=false, stuck, diamonds, left, rot, tick, flight, waited, pause=0, message='';
+let round=0, plan=-1, asking=false, retryAt=0;
+const diff=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+// Hız sadece adım sayısına bağlı: bot bu yüzden çarpma anını önceden hesaplayabilir.
+const speed=s=>(level%2?1:-1)*(1.4+Math.min(level,10)*0.12)*(1+0.6*Math.sin(s*0.017))*STEP;
+function newLevel(){
+  round++; plan=-1; asking=false; retryAt=0; stuck=[]; diamonds=[]; rot=0; tick=0; flight=-1; waited=0; left=Math.min(5+level,10);
+  while(diamonds.length<3){const a=Math.random()*TAU; if(diamonds.every(d=>diff(a,d)>0.6))diamonds.push(a);}
+}
+function fire(){ if(flight<0&&!pause){flight=0; waited=0; plan=-1;} }
+function predict(){ let r=rot; for(let i=1;i<=FLIGHT;i++)r+=speed(tick+i); return Math.PI/2-r; }
+async function askApi(url){
+  const r=round; asking=true;
+  try{
+    const res=await fetch(url+'/api/karar',{method:'POST',body:JSON.stringify({level,tick,rot,stuck,diamonds}),signal:AbortSignal.timeout(2000)});
+    const d=await res.json();
+    if(r!==round)return;
+    if(d.atesTick>tick)plan=d.atesTick; else retryAt=tick+30;
+    $('durum').textContent='Bot API ile çalışıyor';
+  }catch(e){ if(r===round){retryAt=tick+360; $('durum').textContent='API’ye ulaşılamadı, tekrar deneniyor';} }
+  finally{ if(r===round)asking=false; }
+}
+function bot(){
+  if(flight>=0)return;
+  const url=$('api').value.trim().replace(/\/+$/,'');
+  if(url){
+    if(plan>=0){ if(tick===plan)fire(); else if(tick>plan)plan=-1; }
+    else if(!asking&&tick>=retryAt)askApi(url);
+    return;
+  }
+  const a=predict();
+  if(!stuck.every(s=>diff(a,s)>GAP+0.02))return;
+  waited++;
+  // Önce elmasa nişan al; uzun süre denk gelmezse boş yere at.
+  if(diamonds.some(d=>diff(a,d)<HIT*0.6)||!diamonds.length||waited>240)fire();
+}
+function step(){
+  if(pause){ if(--pause===0){message=''; newLevel();} return; }
+  if(botOn)bot();
+  tick++; rot+=speed(tick);
+  if(flight<0||++flight<FLIGHT)return;
+  const a=Math.PI/2-rot; flight=-1;
+  if(!stuck.every(s=>diff(a,s)>GAP)){message='Çarpışma! Tekrar dene'; pause=120; return;}
+  const n=diamonds.length; diamonds=diamonds.filter(d=>diff(a,d)>=HIT); gems+=n-diamonds.length;
+  stuck.push(a); left--;
+  if(!left){level++; gems+=2; message='Bölüm tamam! +2 💎'; pause=120;}
+  save();
+}
+function rocket(x,y,angle){
+  g.save(); g.translate(x,y); g.rotate(angle);
+  g.fillStyle='#ff8a4c'; g.beginPath(); g.moveTo(-8,30); g.lineTo(0,18); g.lineTo(8,30); g.fill();
+  g.fillStyle='#e8ecff'; g.beginPath(); g.moveTo(0,0); g.quadraticCurveTo(7,8,5,24); g.lineTo(-5,24); g.quadraticCurveTo(-7,8,0,0); g.fill();
+  g.restore();
+}
+function draw(){
+  g.clearRect(0,0,360,480);
+  for(const s of stuck){const a=s+rot; rocket(CX+Math.cos(a)*(R-4),CY+Math.sin(a)*(R-4),a-Math.PI/2);}
+  g.fillStyle='#7c6cf0'; g.beginPath(); g.arc(CX,CY,R,0,TAU); g.fill();
+  g.fillStyle='#5f50c9';
+  for(const [o,d,r] of [[0,35,14],[2.3,42,9],[4.1,28,11]]){g.beginPath(); g.arc(CX+Math.cos(o+rot)*d,CY+Math.sin(o+rot)*d,r,0,TAU); g.fill();}
+  g.font='22px system-ui'; g.textAlign='center'; g.textBaseline='middle';
+  for(const d of diamonds)g.fillText('💎',CX+Math.cos(d+rot)*(R+12),CY+Math.sin(d+rot)*(R+12));
+  if(!pause)rocket(CX,flight<0?START:START-(START-CY-R+4)*flight/FLIGHT,0);
+  g.fillStyle='#fff'; g.font='bold 20px system-ui'; g.fillText(message,CX,330);
+  $('gems').textContent=gems; $('lvl').textContent=level; $('left').textContent=left;
+}
+try{$('api').value=localStorage.getItem('yorunge-api')||''}catch(e){}
+$('api').onchange=()=>{plan=-1; retryAt=0; try{localStorage.setItem('yorunge-api',$('api').value)}catch(e){}};
+function save(){try{localStorage.setItem('yorunge',JSON.stringify({gems,level}))}catch(e){}}
+let last=0, acc=0;
+function loop(t){acc+=Math.min((t-last)/1000,0.1); last=t; while(acc>=STEP){step(); acc-=STEP;} draw(); requestAnimationFrame(loop);}
+$('c').addEventListener('pointerdown',fire);
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.id!=='api'){e.preventDefault(); if(!e.repeat)fire();}});
+function setBot(v){botOn=v; $('bot').setAttribute('aria-pressed',v); $('bot').textContent='Bot: '+(v?'Açık':'Kapalı');}
+$('bot').onclick=e=>{setBot(!botOn); e.currentTarget.blur();};
+$('reset').onclick=e=>{gems=0; level=1; pause=0; message=''; newLevel(); save(); e.currentTarget.blur();};
+function start(d){
+  let s=d&&d.gems!==undefined?d:null;
+  if(!s)try{s=JSON.parse(localStorage.getItem('yorunge'))}catch(e){}
+  if(s){gems=s.gems||0; level=s.level||1;}
+  newLevel(); if(d&&d.botOn)setBot(true);
+  requestAnimationFrame(t=>{last=t; requestAnimationFrame(loop);});
+}
+window.claude?.hot?.snapshot(()=>({gems,level,botOn}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>

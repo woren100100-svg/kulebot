@@ -1,0 +1,12 @@
+APK OLUŞTURMA
+A) Android Studio: "android" klasörünü aç > Build > Build APK(s).
+   Dosya: android/app/build/outputs/apk/debug/app-debug.apk
+B) GitHub: bu klasörün içindekileri (.github dahil) yeni bir depoya yükle.
+   Actions sekmesinde "APK" işi bitince "yorunge-apk" dosyasını indir.
+
+API
+1. Bilgisayarda:  python api/server.py
+2. Telefon aynı Wi-Fi'da olsun.
+3. Uygulamadaki API kutusuna bilgisayarın adresini yaz, örn. http://192.168.1.10:8000
+4. Botu aç. Adres boşsa bot telefonda, internetsiz çalışır.
+API'yi bu haliyle internete açma; yalnızca ev ağında kullan.

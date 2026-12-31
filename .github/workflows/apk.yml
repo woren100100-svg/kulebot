@@ -5,13 +5,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip KuleBot.zip
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.7' }
-      - run: gradle -p kulebot assembleDebug
+        with: { gradle-version: '8.9' }
+      - run: gradle -p yorunge/android assembleDebug
       - uses: actions/upload-artifact@v4
-        with:
-          name: KuleBot-apk
-          path: kulebot/app/build/outputs/apk/debug/app-debug.apk
+        with: { name: yorunge-apk, path: yorunge/android/app/build/outputs/apk/debug/app-debug.apk }
